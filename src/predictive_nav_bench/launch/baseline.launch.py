@@ -114,7 +114,15 @@ def write_world(folder, spec):
     robot.find('pose').text = f'{x} {y} 0.015 0 0 {yaw}'
     # Match the URDF sensor origins relative to base_footprint.
     robot.find(".//sensor[@type='gpu_lidar']/pose").text = '-0.064 0 0.132 0 0 0'
-    ET.SubElement(robot.find(".//sensor[@type='imu']"), 'pose').text = '0 0 0.078 0 0 0'
+    # The Jazzy Waffle SDF leaves imu_link free in physics. Mount its sensor
+    # on the rigid root at the URDF offset, retaining imu_link as the ROS frame.
+    imu_link = robot.find("link[@name='imu_link']")
+    if imu_link is not None and not any(
+            j.findtext('child') == 'imu_link' for j in robot.findall('joint')):
+        imu = imu_link.find("sensor[@type='imu']")
+        ET.SubElement(imu, 'pose').text = '0 0 0.078 0 0 0'
+        robot.remove(imu_link)
+        robot.find("link[@name='base_footprint']").append(imu)
     camera = robot.find("link[@name='camera_link']")
     camera.remove(camera.find('sensor'))
     world.append(robot)
@@ -156,11 +164,23 @@ def parameters(spec, measured):
     return params
 
 
-def generate_files(folder, args, measured):
+def generate_files(requested, args, measured):
     spec = scenario(args)
     if not measured and spec['movers']:
         raise ValueError('Moving scenarios require benchmark:=true')
-    folder.mkdir(parents=True, exist_ok=False)
+    folder = requested
+    attempt = 1
+    while True:
+        try:
+            folder.mkdir(parents=True, exist_ok=False)
+            break
+        except FileExistsError:
+            if measured:
+                raise FileExistsError(
+                    f'Benchmark output already exists at {folder}. Choose a new output:= directory.'
+                ) from None
+            attempt += 1
+            folder = requested.with_name(f'{requested.name}-{attempt}')
     write_world(folder, spec)
     write_map(folder, spec['walls'])
     (folder / 'nav2.yaml').write_text(yaml.safe_dump(parameters(spec, measured)))
@@ -169,7 +189,7 @@ def generate_files(folder, args, measured):
         path = Path(get_package_share_directory(pkg)) / 'package.xml'
         spec.setdefault('versions', {})[pkg] = ET.parse(path).findtext('version')
     (folder / 'trial.json').write_text(json.dumps(spec, indent=2))
-    return spec
+    return folder, spec
 
 
 def setup(context):
@@ -183,7 +203,7 @@ def setup(context):
         raise ValueError('Mapping uses a relative map origin. Set benchmark:=false')
     folder = Path(args['output']).expanduser().resolve() / (
         f"{args['scenario']}-{int(args['seed'])}")
-    spec = generate_files(folder, args, measured)
+    folder, spec = generate_files(folder, args, measured)
     gz = ['gz', 'sim', '-r', '--seed', str(spec['seed'])]
     if args['headless'].lower() == 'true':
         gz += ['-s', '--headless-rendering']

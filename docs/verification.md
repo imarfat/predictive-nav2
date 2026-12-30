@@ -2,7 +2,7 @@
 
 ## Executed checks
 
-Environment reported Ubuntu 24.04.5, Ryzen 7 6800H, ROS 2 Jazzy, Nav2 MPPI 1.3.14, nav2_minimal_tb3_sim 1.0.1 and Gazebo Sim 8.15.0. The dependency check passed and a Release colcon build completed. The two test suites contain five GoogleTest cases and eleven pytest cases. All passed. Colcon counts the two suite entries as well.
+Environment reported Ubuntu 24.04.5, Ryzen 7 6800H, ROS 2 Jazzy, Nav2 MPPI 1.3.14, nav2_minimal_tb3_sim 1.0.1 and Gazebo Sim 8.15.0. The dependency check passed and a Release colcon build completed. The two test suites contain five GoogleTest cases and twelve pytest cases. All passed. Colcon counts the two suite entries as well.
 
 | Check | Observation |
 | --- | --- |

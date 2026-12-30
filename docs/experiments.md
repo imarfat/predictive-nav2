@@ -11,7 +11,7 @@ Each launch starts a fresh world. The development floor is 12 × 8 m with a main
 | `start`, `goal` | Layout values | Comma-separated x, y and yaw in metres and radians, e.g. `start:=-4.5,0,0 goal:=4.5,0,0`. |
 | `timeout` | `90` | Positive simulated seconds from goal dispatch. |
 | `layout` | [development.yaml](../src/predictive_nav_bench/config/development.yaml) | YAML file with walls, poses and obstacle scripts. Supply an absolute path for a separate layout. |
-| `output` | `runs` | Parent of a new `<scenario>-<seed>` directory. Existing trials are protected. |
+| `output` | `runs` | Parent of a new `<scenario>-<seed>` directory. Interactive repeats append `-2`, `-3`, etc. Measured trials require a fresh directory. |
 | `headless`, `rviz` | `true`, `false` | Gazebo server only with headless rendering, and optional RViz. |
 | `benchmark`, `slam` | `true`, `false` | Disable measurement for interactive static navigation. Mapping requires interactive mode because the map origin is relative to initialization. |
 

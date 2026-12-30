@@ -17,15 +17,33 @@ defaults = launch['ARGS']
     ('static', 0), ('crossing', 1), ('head_on', 1), ('multiple', 3), ('occluded', 1)])
 def test_world(tmp_path, name, count):
     run = tmp_path / 'run'
-    spec = launch['generate_files'](run, dict(defaults, scenario=name), True)
+    _, spec = launch['generate_files'](run, dict(defaults, scenario=name), True)
     assert len(spec['movers']) == count
     world = ET.parse(run / 'world.sdf')
     assert world.find(".//sensor[@type='gpu_lidar']") is not None
+    robot = world.find(".//model[@name='turtlebot3_waffle']")
+    assert len(robot.findall(".//sensor[@type='imu']")) == 1
+    imu = robot.find("link[@name='base_footprint']/sensor[@type='imu']")
+    assert imu is not None
+    assert imu.findtext('gz_frame_id') == 'imu_link'
+    assert imu.findtext('topic') == '/imu'
+    assert float(imu.findtext('pose').split()[2]) == pytest.approx(0.078)
     assert len(world.findall(".//plugin[@name='gz::sim::systems::VelocityControl']")) == count
     assert len(world.findall(".//model")) == count + len(spec['walls']) + 2
     subprocess.run(['gz', 'sdf', '-k', run / 'world.sdf'], check=True, timeout=10)
     with pytest.raises(FileExistsError):
         launch['generate_files'](run, defaults, True)
+
+
+def test_repeat_interactive_launch(tmp_path):
+    base = tmp_path / 'inspect/static-42'
+    base.mkdir(parents=True)
+    (base / 'world.sdf').write_text('previous world')
+    for suffix in ('-2', '-3'):
+        folder, _ = launch['generate_files'](base, defaults, False)
+        assert folder.name == 'static-42' + suffix
+        assert (folder / 'world.sdf').is_file()
+    assert (base / 'world.sdf').read_text() == 'previous world'
 
 
 def test_seed_and_static_prior(tmp_path):

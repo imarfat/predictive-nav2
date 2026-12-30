@@ -10,7 +10,7 @@
   <a href="#build-and-test"><img alt="Ubuntu 24.04" src="https://img.shields.io/badge/Ubuntu-24.04-E95420?logo=ubuntu&amp;logoColor=white"></a>
   <a href="#run"><img alt="Gazebo Harmonic" src="https://img.shields.io/badge/Gazebo-Harmonic-E59400"></a>
   <a href="#architecture"><img alt="Nav2 MPPI" src="https://img.shields.io/badge/Nav2-MPPI-087F8C"></a>
-  <a href="docs/verification.md"><img alt="Local tests: 16 passed" src="https://img.shields.io/badge/local%20tests-16%20passed-2EA44F"></a>
+  <a href="docs/verification.md"><img alt="Local tests: 17 passed" src="https://img.shields.io/badge/local%20tests-17%20passed-2EA44F"></a>
 </p>
 
 <p align="center">
