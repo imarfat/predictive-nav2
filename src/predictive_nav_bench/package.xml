@@ -1,0 +1,47 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>predictive_nav_bench</name>
+  <version>0.1.0</version>
+  <description>Indoor TurtleBot3 scenarios and instrumentation for Nav2 Jazzy.</description>
+  <maintainer email="maintainer@example.org">Predictive Dynamic Navigation maintainers</maintainer>
+  <license>NOASSERTION</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>rclcpp</depend>
+  <depend>rclcpp_action</depend>
+  <depend>nav2_core</depend>
+  <depend>nav2_msgs</depend>
+  <depend>nav_msgs</depend>
+  <depend>tf2_ros</depend>
+  <depend>sensor_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <depend>std_msgs</depend>
+  <depend>std_srvs</depend>
+  <depend>pluginlib</depend>
+  <depend>gz_transport_vendor</depend>
+  <depend>gz_msgs_vendor</depend>
+  <depend>nlohmann-json-dev</depend>
+  <exec_depend>ament_index_python</exec_depend>
+  <exec_depend>launch</exec_depend>
+  <exec_depend>ros2launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>nav2_bringup</exec_depend>
+  <exec_depend>nav2_mppi_controller</exec_depend>
+  <exec_depend>nav2_minimal_tb3_sim</exec_depend>
+  <exec_depend>robot_localization</exec_depend>
+  <exec_depend>robot_state_publisher</exec_depend>
+  <exec_depend>ros_gz_bridge</exec_depend>
+  <exec_depend>gz_sim_vendor</exec_depend>
+  <exec_depend>slam_toolbox</exec_depend>
+  <exec_depend>rviz2</exec_depend>
+  <exec_depend>xacro</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
+  <test_depend>nav2_map_server</test_depend>
+  <test_depend>nav2_navfn_planner</test_depend>
+  <test_depend>nav2_controller</test_depend>
+  <test_depend>diagnostic_updater</test_depend>
+  <test_depend>robot_localization</test_depend>
+  <test_depend>robot_state_publisher</test_depend>
+  <test_depend>ament_cmake_gtest</test_depend>
+  <test_depend>ament_cmake_pytest</test_depend>
+  <export><build_type>ament_cmake</build_type></export>
+</package>

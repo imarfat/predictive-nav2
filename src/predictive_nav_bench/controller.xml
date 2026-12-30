@@ -1,0 +1,5 @@
+<library path="timed_controller">
+  <class type="bench::TimedController" base_class_type="nav2_core::Controller">
+    <description>Reports elapsed steady-clock time around stock MPPI calls.</description>
+  </class>
+</library>
