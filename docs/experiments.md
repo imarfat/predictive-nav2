@@ -46,3 +46,25 @@ Clearance is the distance from the robot center to the nearest wall rectangle or
 - `result.json` includes terminal status, action detail, observations, elapsed and wall time, completion time on success, minimum clearance, executed length, maximum pose sample gap, plan count and recovery timestamps inferred from increases in NavigateToPose feedback. Multiple recoveries between messages can share an observation time.
 - `controller_ms` measures wall duration around MPPI's `computeVelocityCommands` with a steady clock, including throwing calls. Mean, nearest-rank p95, maximum and counts over the 50 ms loop period are included when samples arrive. This excludes costmap refresh, scheduling before invocation, smoothing and monitoring. Timing observations are delivered over ROS and can be lost at shutdown.
 - The summary divides success and collision counts by all valid attempts, including failures and timeouts. It averages completion times over successes, path lengths over valid runs and controller means over runs with timing. Invalid or incomplete folders are listed separately and produce a nonzero report exit. Never silently replace failed attempts.
+
+## Suite execution and teardown
+
+The runner writes `suite.json` before starting the first launch and updates it atomically between trials. It preserves the schedule, launch exit codes, cleanup state and supervisor errors. A trial's `processes.jsonl` records child exits independently of the launch command's exit code. The report reads both files and checks each result against its scheduled scenario and seed. Older standalone results lack a schedule and process accounting.
+
+Use `--scenario multiple` after the seed list to run only the multiple-mover case. This provides a short teardown check without changing its inputs. The manifest separates `group_exited` (no processes left in the launch group) from `clean` (valid measurement and no infrastructure errors). A zero `launch_code` alone does not establish a clean trial. Check `errors` for individual process failures and `measurement` for the navigation outcome.
+
+Benchmark launches use standalone Nav2 servers so each process owns its executor and reports its own exit code. Interactive launches retain composition. The `use_composition` field in `trial.json` records this choice. Keep process layout constant across timing comparisons because scheduling and communication overhead can differ.
+
+In benchmark mode Nav2 autostart is disabled. The evaluator waits for both lifecycle manager services, positive simulation time and the first valid scan, IMU, wheel and filtered odometry messages. It requests localization startup followed by navigation startup. Each reply has a 30 second wall limit within a 120 second readiness budget. A rejected or unanswered request invalidates the trial before goal dispatch. A startup request is never replayed against a manager in an unknown state. Interactive mode retains Nav2 autostart.
+
+After saving a result, the evaluator allows up to five wall seconds for an outstanding goal to finish cancellation. It requests Nav2 lifecycle shutdown in navigation then localization order with the clock and bridge still available. Each manager has three seconds for discovery and fifteen for its reply. The first process exit initiates launch shutdown once. A process exiting before the evaluator is an infrastructure fault.
+
+Each launch has its own process group and Gazebo partition. The supervisor bounds the default suite launch at 600 wall seconds, with tighter deadlines of 65 seconds after result creation and 25 seconds after the first process exit. On a hang or leftover processes it escalates within that group only, recording each signal. It continues after a failed launch once the group is gone. Operator interruption or unconfirmed cleanup stops the sweep and leaves unstarted entries visible.
+
+| Suite exit | Meaning |
+| --- | --- |
+| 0 | All scheduled measurements are valid and process cleanup succeeded. Navigation failures still count in the rates. |
+| 2 | Invalid or missing measurements, infrastructure errors, or an invalid invocation. A valid measurement survives a nonzero launch or child exit and remains in the rates. |
+| 130 | Operator interruption during a trial. |
+
+To inspect an interrupted suite, run `ros2 run predictive_nav_bench report.py <suite-directory>`. Use a new directory for the next sweep.

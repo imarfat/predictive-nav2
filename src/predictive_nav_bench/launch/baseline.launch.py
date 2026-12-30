@@ -8,7 +8,8 @@ from xml.etree import ElementTree as ET
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import (AppendEnvironmentVariable, DeclareLaunchArgument, ExecuteProcess,
-                            IncludeLaunchDescription, OpaqueFunction, Shutdown)
+                            IncludeLaunchDescription, OpaqueFunction, RegisterEventHandler, Shutdown)
+from launch.event_handlers import OnProcessExit
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
@@ -166,6 +167,7 @@ def parameters(spec, measured):
 
 def generate_files(requested, args, measured):
     spec = scenario(args)
+    spec['use_composition'] = not measured
     if not measured and spec['movers']:
         raise ValueError('Moving scenarios require benchmark:=true')
     folder = requested
@@ -192,6 +194,29 @@ def generate_files(requested, args, measured):
     return folder, spec
 
 
+def exit_handler(folder, trial, gazebo):
+    # ProcessExited events can be queued before launch processes the first
+    # Shutdown event. Latch here as well as respecting an external Ctrl+C.
+    requested = False
+
+    def on_exit(event, context):
+        nonlocal requested
+        first = not requested and not context.is_shutdown
+        if trial is None and event.action is not gazebo:
+            return None
+        if trial is not None:
+            record = dict(process=event.process_name, code=event.returncode,
+                          trial=event.action is trial, first=first)
+            with (folder / 'processes.jsonl').open('a') as log:
+                log.write(json.dumps(record) + '\n')
+        if first:
+            requested = True
+            return [Shutdown(reason=f'{event.process_name} exited with {event.returncode}')]
+        return None
+
+    return on_exit
+
+
 def setup(context):
     args = {k: LaunchConfiguration(k).perform(context) for k in ARGS}
     for flag in ('headless', 'rviz', 'slam', 'benchmark'):
@@ -207,13 +232,13 @@ def setup(context):
     gz = ['gz', 'sim', '-r', '--seed', str(spec['seed'])]
     if args['headless'].lower() == 'true':
         gz += ['-s', '--headless-rendering']
-    shutdown = [Shutdown(reason='Simulation or trial stopped')]
+    gazebo = ExecuteProcess(cmd=gz + [str(folder / 'world.sdf')], output='screen')
+    trial = None
     sim = dict(use_sim_time=True)
     description = (TB3 / 'urdf/turtlebot3_waffle.urdf').read_text()
     actions = [
         AppendEnvironmentVariable('GZ_SIM_RESOURCE_PATH', str(TB3.parent)),
-        ExecuteProcess(cmd=gz + [str(folder / 'world.sdf')], output='screen',
-                       on_exit=shutdown),
+        gazebo,
         Node(package='ros_gz_bridge', executable='parameter_bridge',
              parameters=[dict(config_file=str(CONFIG / 'bridge.yaml'))]),
         Node(package='robot_state_publisher', executable='robot_state_publisher',
@@ -223,17 +248,19 @@ def setup(context):
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(str(NAV / 'launch/bringup_launch.py')),
             launch_arguments=dict(map=str(folder / 'floor.yaml'), slam=str(slam),
-                                  use_sim_time='True', autostart='True', use_composition='True',
+                                  use_sim_time='True', autostart=str(not measured),
+                                  use_composition=str(spec['use_composition']),
                                   params_file=str(folder / 'nav2.yaml')).items()),
     ]
     if args['rviz'].lower() == 'true':
         actions.append(Node(package='rviz2', executable='rviz2', parameters=[sim],
                             arguments=['-d', str(NAV / 'rviz/nav2_default_view.rviz')]))
     if measured:
-        actions.append(Node(package='predictive_nav_bench', executable='trial',
-                            parameters=[sim, dict(directory=str(folder))],
-                            output='screen', on_exit=shutdown))
-    return actions
+        trial = Node(package='predictive_nav_bench', executable='trial',
+                     parameters=[sim, dict(directory=str(folder))], output='screen')
+        actions.append(trial)
+    handler = OnProcessExit(on_exit=exit_handler(folder, trial, gazebo))
+    return [RegisterEventHandler(handler), *actions]
 
 
 def generate_launch_description():

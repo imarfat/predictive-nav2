@@ -99,10 +99,48 @@ def test_rates_and_missing_results(tmp_path):
         folder.mkdir()
         if status != 'missing':
             data = dict(status=status, success=status == 'success', collision=status == 'collision',
-                        detail='fixture', recovery_times_s=[], min_clearance_m=-0.01,
+                        detail='fixture', path_length_m=2.0, recovery_times_s=[],
+                        min_clearance_m=-0.01 if status == 'collision' else 0.3,
                         completion_s=16 if status == 'success' else None)
             (folder / 'result.json').write_text(json.dumps(data))
     result = summarize(tmp_path)
     assert len(result['invalid_or_incomplete']) == 2
     assert result['success_rate'] == result['collision_rate'] == 1/3
     assert result['mean_completion_s'] == 16
+
+
+@pytest.mark.parametrize('benchmark', [True, False])
+def test_nav2_process_layout(tmp_path, benchmark):
+    from launch import LaunchContext
+    from launch.actions import ExecuteProcess, IncludeLaunchDescription
+    from launch_ros.actions import LoadComposableNodes, Node
+    from launch_ros.substitutions import ExecutableInPackage
+
+    context = LaunchContext()
+    context.launch_configurations.update(defaults, output=str(tmp_path), benchmark=str(benchmark))
+    bringup = next(a for a in launch['setup'](context) if isinstance(a, IncludeLaunchDescription))
+
+    # Resolve installed Nav2 includes and conditions without starting any processes.
+    def executables(action):
+        if isinstance(action, ExecuteProcess):
+            if isinstance(action, Node) and (not action.condition or action.condition.evaluate(context)):
+                name = action.node_executable
+                package = action.node_package
+                assert os.access(ExecutableInPackage(package=package, executable=name).perform(context),
+                                 os.X_OK)
+                yield name
+        elif not isinstance(action, LoadComposableNodes):
+            for child in action.visit(context) or []:
+                yield from executables(child)
+
+    names = list(executables(bringup))
+    assert context.launch_configurations["autostart"] == str(not benchmark)
+    spec = json.loads((tmp_path / 'static-42/trial.json').read_text())
+    assert spec['use_composition'] is not benchmark
+    if benchmark:
+        assert not any('component_container' in name for name in names)
+        assert names.count('lifecycle_manager') == 2
+        assert {'amcl', 'map_server', 'controller_server', 'planner_server',
+                'bt_navigator', 'collision_monitor'} <= set(names)
+    else:
+        assert names == ['component_container_isolated']

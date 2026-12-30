@@ -10,7 +10,7 @@
   <a href="#build-and-test"><img alt="Ubuntu 24.04" src="https://img.shields.io/badge/Ubuntu-24.04-E95420?logo=ubuntu&amp;logoColor=white"></a>
   <a href="#run"><img alt="Gazebo Harmonic" src="https://img.shields.io/badge/Gazebo-Harmonic-E59400"></a>
   <a href="#architecture"><img alt="Nav2 MPPI" src="https://img.shields.io/badge/Nav2-MPPI-087F8C"></a>
-  <a href="docs/verification.md"><img alt="Local tests: 17 passed" src="https://img.shields.io/badge/local%20tests-17%20passed-2EA44F"></a>
+  <a href="docs/verification.md"><img alt="Local tests: 32 passed" src="https://img.shields.io/badge/local%20tests-32%20passed-2EA44F"></a>
 </p>
 
 <p align="center">
@@ -57,8 +57,12 @@ ros2 run predictive_nav_bench report.py runs/smoke
 A measured launch sends one goal and exits. Check each `result.json` even if the launch command exits successfully. Use a fresh output directory to repeat a seed. To execute all five development cases for two seeds, run
 
 ```bash
-ros2 run predictive_nav_bench run_suite.sh runs/development 42 43
+suite="runs/dev-$(date -u +%Y%m%dT%H%M%SZ)"
+ros2 run predictive_nav_bench run_suite.sh "$suite" 42 43
+ros2 run predictive_nav_bench report.py "$suite"
 ```
+
+The runner records the schedule before launching. A completed navigation failure counts toward the benchmark. Missing results and process failures produce a nonzero suite exit after the remaining trials run. The report retains valid measurements even when shutdown fails.
 
 The [workstation checks](docs/verification.md) cover SLAM, live topics and graphical debugging. The [experiment protocol](docs/experiments.md) lists arguments, result fields, tolerances and limitations.
 

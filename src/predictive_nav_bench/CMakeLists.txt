@@ -23,6 +23,7 @@ ament_target_dependencies(trial ${ros_deps})
 target_link_libraries(trial gz-transport::core gz-msgs::core nlohmann_json::nlohmann_json)
 install(TARGETS timed_controller DESTINATION lib)
 install(TARGETS trial DESTINATION lib/${PROJECT_NAME})
+install(FILES scripts/suite.py DESTINATION lib/${PROJECT_NAME})
 install(PROGRAMS scripts/report.py scripts/run_suite.sh DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY config launch DESTINATION share/${PROJECT_NAME}
         PATTERN "__pycache__" EXCLUDE)
@@ -40,9 +41,24 @@ if(BUILD_TESTING)
   add_executable(check_nav test/check_nav.cpp)
   ament_target_dependencies(check_nav nav2_map_server nav2_core pluginlib std_msgs)
   target_link_libraries(check_nav nlohmann_json::nlohmann_json)
+  ament_add_gtest(test_shutdown test/test_shutdown.cpp TIMEOUT 50
+    ENV "ROS_DOMAIN_ID=78" "ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST"
+        "ROS_LOG_DIR=${CMAKE_CURRENT_BINARY_DIR}/ros_logs")
+  target_include_directories(test_shutdown PRIVATE src)
+  find_package(nav2_lifecycle_manager REQUIRED)
+  find_package(nav2_util REQUIRED)
+  ament_target_dependencies(test_shutdown rclcpp nav2_msgs)
+  # Run Nav2's process-wide preshutdown callbacks in their own ROS context.
+  ament_add_gtest(test_managers test/test_managers.cpp TIMEOUT 50
+    ENV "ROS_DOMAIN_ID=79" "ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST"
+        "ROS_LOG_DIR=${CMAKE_CURRENT_BINARY_DIR}/ros_logs")
+  target_include_directories(test_managers PRIVATE src)
+  ament_target_dependencies(test_managers rclcpp nav2_msgs nav2_lifecycle_manager nav2_util)
   ament_add_gtest(test_metrics test/test_metrics.cpp)
   target_include_directories(test_metrics PRIVATE src)
   target_link_libraries(test_metrics nlohmann_json::nlohmann_json)
+  ament_add_pytest_test(test_suite test/test_suite.py TIMEOUT 90
+    ENV "ROS_LOG_DIR=${CMAKE_CURRENT_BINARY_DIR}/ros_logs")
   ament_add_pytest_test(test_scenarios test/test_scenarios.py TIMEOUT 120
     ENV "CHECK_EKF=$<TARGET_FILE:check_ekf>" "CHECK_NAV=$<TARGET_FILE:check_nav>" "ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST"
         "ROS_DOMAIN_ID=78" "ROS_LOG_DIR=${CMAKE_CURRENT_BINARY_DIR}/ros_logs")

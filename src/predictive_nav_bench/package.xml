@@ -37,6 +37,8 @@
   <exec_depend>python3-yaml</exec_depend>
   <test_depend>nav2_map_server</test_depend>
   <test_depend>nav2_navfn_planner</test_depend>
+  <test_depend>nav2_lifecycle_manager</test_depend>
+  <test_depend>nav2_util</test_depend>
   <test_depend>nav2_controller</test_depend>
   <test_depend>diagnostic_updater</test_depend>
   <test_depend>robot_localization</test_depend>

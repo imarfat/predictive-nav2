@@ -1,4 +1,5 @@
 #include "simulation.hpp"
+#include "lifecycle.hpp"
 #include <filesystem>
 #include <fstream>
 #include <thread>
@@ -32,6 +33,7 @@ class Trial : public rclcpp::Node {
   const std::filesystem::path dir_ = declare_parameter<std::string>("directory", "");
   const Json spec_ = Json::parse(std::ifstream(dir_ / "trial.json"));
   Simulation sim_{spec_.at("movers").size()};
+  LifecycleManagers managers_{*this};
   tf2_ros::Buffer tf_{get_clock()};
   tf2_ros::TransformListener listener_{tf_, this, false};
   Client::SharedPtr client_ = rclcpp_action::create_client<Action>(this, "navigate_to_pose");
@@ -142,7 +144,7 @@ class Trial : public rclcpp::Node {
     const double oldest = std::min({imu_, scan_, wheel_, odom_});
     return oldest > 0 && now_s - oldest < 0.7 && latest_ &&
            std::abs(now_s - latest_->stamp) < 0.3 && map_ && nav_ready_ &&
-           client_->action_server_is_ready() &&
+           managers_.ready() && client_->action_server_is_ready() &&
            tf_.canTransform("map", "base_scan", tf2::TimePointZero) &&
            tf_.canTransform("odom", "imu_link", tf2::TimePointZero) &&
            tf_.canTransform("map", "base_footprint", tf2::TimePointZero);
@@ -205,6 +207,7 @@ class Trial : public rclcpp::Node {
   Trial() : Node("trial") { subscribe(); }
   int run() {
     auto wall_start = Clock::now(), dispatched = wall_start, check = wall_start;
+    bool started = false;
     std::string status;
     const double limit = spec_.at("timeout");
     rclcpp::executors::SingleThreadedExecutor executor;
@@ -217,12 +220,24 @@ class Trial : public rclcpp::Node {
       if (!running_) {
         if (wall - wall_start > 120s) {
           status = "invalid";
-          detail_ = "Readiness timeout: check topics, poses, TF and Nav2 lifecycle";
+          detail_ = started ? "Readiness timeout after Nav2 startup: check TF, map, action and sensors"
+                            : "Preflight timeout: check clock, scan, IMU, odometry and lifecycle services";
           break;
         }
         if (wall >= check) {
           check = wall + 250ms;
-          if (ready(t)) {
+          if (!started) {
+            // Let DDS endpoints match while Gazebo and the sensor pipeline initialize.
+            // No map, AMCL transform or navigation action exists before STARTUP.
+            if (t > 0 && std::min({imu_, scan_, wheel_, odom_}) > 0 && managers_.ready()) {
+              detail_ = managers_.startup(executor, wall_start + 120s);
+              if (!detail_.empty()) {
+                status = "invalid";
+                break;
+              }
+              started = true;
+            }
+          } else if (ready(t)) {
             if (distance(latest_->robot, {spec_["start"][0], spec_["start"][1]}) > 0.05) {
               status = "invalid";
               detail_ = "Unexpected spawn position";
@@ -249,7 +264,7 @@ class Trial : public rclcpp::Node {
       std::this_thread::sleep_for(10ms);
     }
     if (!rclcpp::ok()) return 2;
-    if (handle_ && action_.empty()) client_->async_cancel_goal(handle_);
+    running_ = false;
     for (size_t i = 0; i < spec_["movers"].size(); ++i) {
       sim_.drive(i, {0, 0});
       const auto &m = spec_["movers"][i];
@@ -284,9 +299,32 @@ class Trial : public rclcpp::Node {
     std::ofstream out(dir_ / "result.tmp");
     out << report.dump(2) << '\n';
     out.close();
-    if (!out || !trace_) throw std::runtime_error("Cannot write benchmark files");
-    std::filesystem::rename(dir_ / "result.tmp", dir_ / "result.json");
-    RCLCPP_INFO(get_logger(), "Trial %s: %s", status.c_str(), detail_.c_str());
+    // Preserve the measurement even if teardown fails. A recording failure must
+    // also pass through cancellation and lifecycle shutdown.
+    std::error_code error;
+    if (out && trace_) std::filesystem::rename(dir_ / "result.tmp", dir_ / "result.json", error);
+    bool clean = out && trace_ && !error;
+    if (!clean) {
+      RCLCPP_ERROR(get_logger(), "Cannot finalize benchmark files in %s", dir_.c_str());
+    } else {
+      RCLCPP_INFO(get_logger(), "Trial %s: %s", status.c_str(), detail_.c_str());
+    }
+    if (handle_ && action_.empty()) {
+      try {
+        client_->async_cancel_goal(handle_);
+        const auto deadline = Clock::now() + 5s;
+        while (action_.empty() && rclcpp::ok() && Clock::now() < deadline)
+          executor.spin_once(50ms);
+        if (action_.empty()) {
+          RCLCPP_ERROR(get_logger(), "Goal did not terminate after cancellation");
+          clean = false;
+        }
+      } catch (const std::exception &error) {
+        RCLCPP_ERROR(get_logger(), "Goal cancellation failed: %s", error.what());
+        clean = false;
+      }
+    }
+    if (!managers_.shutdown(executor) || !clean) return 3;
     return status == "invalid" ? 2 : 0;
   }
 };
