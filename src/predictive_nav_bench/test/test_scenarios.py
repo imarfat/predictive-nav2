@@ -3,8 +3,10 @@ import os
 from pathlib import Path
 import runpy
 import subprocess
+import sys
 from xml.etree import ElementTree as ET
 
+from ament_index_python.packages import get_package_share_directory
 import pytest
 import yaml
 
@@ -150,6 +152,13 @@ def test_stage1_lock_and_split(tmp_path):
     import hashlib
     config = root / 'config'
     lock = json.loads((config / 'stage1.lock.json').read_text())
+    # Compatibility runs must record the installed versions accurately.
+    # Only benchmark reproduction requires the exact locked versions.
+    installed = {}
+    for package in lock['versions']:
+        manifest = Path(get_package_share_directory(package)) / 'package.xml'
+        installed[package] = ET.parse(manifest).findtext('version')
+        assert installed[package], package
     for name, digest in lock['config'].items():
         assert hashlib.sha256((config / name).read_bytes()).hexdigest() == digest
     assert set(lock['development_seeds']).isdisjoint(lock['held_out_seeds'])
@@ -161,11 +170,28 @@ def test_stage1_lock_and_split(tmp_path):
         assert held['scenarios'][name] != case
         folder = tmp_path / name
         _, spec = launch['generate_files'](folder, dict(defaults, scenario=name), True)
-        assert spec['versions'] == lock['versions']
+        assert spec['versions'] == installed
         expected = lock['nav2']['dynamic' if spec['movers'] else 'static']
         assert hashlib.sha256((folder / 'nav2.yaml').read_bytes()).hexdigest() == expected
         # Geometry validation only. Never run the held-out scenarios in CI.
         launch['scenario'](dict(defaults, scenario=name, layout=str(config / 'held_out.yaml')))
+
+
+def test_benchmark_rejects_version_drift(tmp_path, monkeypatch, capsys):
+    benchmark = runpy.run_path(str(root / 'test/stage1.py'))
+    generate = benchmark['LAUNCH']['generate_files']
+
+    def changed_version(*args):
+        folder, spec = generate(*args)
+        spec['versions']['gz_sim_vendor'] = '999.0.0'
+        return folder, spec
+
+    monkeypatch.setitem(benchmark['LAUNCH'], 'generate_files', changed_version)
+    monkeypatch.setattr(sys, 'argv', ['benchmark', str(tmp_path / 'run')])
+    with pytest.raises(SystemExit) as error:
+        benchmark['main']()
+    assert error.value.code == 2
+    assert 'package versions differ' in capsys.readouterr().err
 
 
 def test_installed_monitor_braking(tmp_path):
