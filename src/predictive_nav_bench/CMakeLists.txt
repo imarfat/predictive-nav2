@@ -24,13 +24,15 @@ target_link_libraries(trial gz-transport::core gz-msgs::core nlohmann_json::nloh
 install(TARGETS timed_controller DESTINATION lib)
 install(TARGETS trial DESTINATION lib/${PROJECT_NAME})
 install(FILES scripts/suite.py DESTINATION lib/${PROJECT_NAME})
-install(PROGRAMS scripts/report.py scripts/run_suite.sh DESTINATION lib/${PROJECT_NAME})
+install(PROGRAMS scripts/encounters.py scripts/report.py scripts/run_suite.sh DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY config launch DESTINATION share/${PROJECT_NAME}
         PATTERN "__pycache__" EXCLUDE)
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   find_package(ament_cmake_pytest REQUIRED)
   find_package(nav2_map_server REQUIRED)
+  find_package(nav2_collision_monitor REQUIRED)
+  find_package(nav2_velocity_smoother REQUIRED)
   find_package(robot_localization REQUIRED)
   find_package(robot_state_publisher REQUIRED)
   find_package(diagnostic_updater REQUIRED)
@@ -39,7 +41,9 @@ if(BUILD_TESTING)
     rclcpp nav_msgs tf2_ros std_srvs sensor_msgs)
   target_link_libraries(check_ekf ${robot_localization_LIBRARIES})
   add_executable(check_nav test/check_nav.cpp)
-  ament_target_dependencies(check_nav nav2_map_server nav2_core pluginlib std_msgs)
+  target_include_directories(check_nav PRIVATE src)
+  ament_target_dependencies(check_nav nav2_map_server nav2_core pluginlib std_msgs
+    nav2_collision_monitor nav2_velocity_smoother)
   target_link_libraries(check_nav nlohmann_json::nlohmann_json)
   ament_add_gtest(test_shutdown test/test_shutdown.cpp TIMEOUT 50
     ENV "ROS_DOMAIN_ID=78" "ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST"

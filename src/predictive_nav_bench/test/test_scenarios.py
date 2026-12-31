@@ -144,3 +144,71 @@ def test_nav2_process_layout(tmp_path, benchmark):
                 'bt_navigator', 'collision_monitor'} <= set(names)
     else:
         assert names == ['component_container_isolated']
+
+
+def test_stage1_lock_and_split(tmp_path):
+    import hashlib
+    config = root / 'config'
+    lock = json.loads((config / 'stage1.lock.json').read_text())
+    for name, digest in lock['config'].items():
+        assert hashlib.sha256((config / name).read_bytes()).hexdigest() == digest
+    assert set(lock['development_seeds']).isdisjoint(lock['held_out_seeds'])
+    held = yaml.safe_load((config / 'held_out.yaml').read_text())
+    dev = yaml.safe_load((config / 'development.yaml').read_text())
+    assert held['walls'] != dev['walls']
+    assert held['scenarios'].keys() == dev['scenarios'].keys()
+    for name, case in dev['scenarios'].items():
+        assert held['scenarios'][name] != case
+        folder = tmp_path / name
+        _, spec = launch['generate_files'](folder, dict(defaults, scenario=name), True)
+        assert spec['versions'] == lock['versions']
+        expected = lock['nav2']['dynamic' if spec['movers'] else 'static']
+        assert hashlib.sha256((folder / 'nav2.yaml').read_bytes()).hexdigest() == expected
+        # Geometry validation only. Never run the held-out scenarios in CI.
+        launch['scenario'](dict(defaults, scenario=name, layout=str(config / 'held_out.yaml')))
+
+
+def test_installed_monitor_braking(tmp_path):
+    stage = runpy.run_path(str(root / 'test/stage1.py'))
+    folder = tmp_path / 'brake'
+    launch['generate_files'](folder, defaults, True)
+    probe = stage['run'](os.environ['CHECK_NAV'], folder, 'brake')
+    for key in ('clear', 'release', 'fresh'):
+        assert probe[key]['action'] == 0
+        assert probe[key]['out'] == pytest.approx(.46)
+    assert probe['approach']['action'] == 3
+    assert 0 < probe['approach']['out'] < probe['approach']['in']
+    for key in ('stop', 'stale'):
+        assert probe[key]['action'] == 1 and probe[key]['out'] == 0
+    assert probe['stop']['zone'] == 'Stop'
+    assert probe['stale']['zone'] == 'invalid source'
+    assert probe['first_zero_s'] == 0 and probe['rest_tick_s'] == pytest.approx(.50)
+    assert probe['travel_m'] == pytest.approx(.46**2 / 2)
+    assert probe['remaining_m'] > 0
+
+
+def test_encounter_geometry(tmp_path):
+    analyze = runpy.run_path(str(root / 'scripts/encounters.py'))
+    row = [0, 0, 0, 0, 1, 0]
+    assert not analyze['visible'](row, 0, [[.5, 0, .1, .1]])
+    assert analyze['visible'](row, 0, [[.5, .5, .1, .1]])
+    (tmp_path / 'trial.json').write_text(json.dumps(dict(walls=[], movers=[dict(radius=.26)])))
+    (tmp_path / 'result.json').write_text(json.dumps(dict(status='collision')))
+    (tmp_path / 'poses.jsonl').write_text('[0,0,0,0,1,0]\n[0.2,0.08,0,0,0.57,0]\n')
+    result = analyze['encounter'](tmp_path)
+    assert result['speed_mps'] == pytest.approx(.4)
+    assert result['gap_m'] == pytest.approx(-.01)
+    assert result['fixed_gap_m'] == pytest.approx(.07)
+
+
+def test_response_window():
+    response = runpy.run_path(str(root / 'scripts/encounters.py'))['response']
+    events = [[1., 'state', 1, 'Stop'], [1.01, 'wheel', .98, 0, 0],
+              [1.02, 'cmd_vel', 0, 0], [1.06, 'wheel', 1.05, .2, 0],
+              [1.25, 'state', 0, ''], [1.3, 'wheel', 1.29, 0, 0]]
+    assert response(events, .9)['stops'] == 0
+    stop = response(events, 1.1)
+    assert stop['zero_receipt_s'] == 1.02
+    assert stop['low_wheel_speed_stamp_s'] is None
+    events.append([1.23, 'wheel', 1.22, -.005, 0])
+    assert response(events, 1.1)['low_wheel_speed_stamp_s'] == 1.22

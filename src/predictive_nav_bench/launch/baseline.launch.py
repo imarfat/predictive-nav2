@@ -146,7 +146,8 @@ def parameters(spec, measured):
     mppi = controller['FollowPath']
     if measured:
         mppi['plugin'] = 'bench::TimedController'
-    mppi.update(visualize=False, vx_max=0.46, ax_max=1.0, ax_min=-1.0, az_max=2.0)
+    # Stage 1 cruise limit. Keep the 0.46 m/s drive and smoother limits.
+    mppi.update(visualize=False, vx_max=0.40, ax_max=1.0, ax_min=-1.0, az_max=2.0)
     controller['general_goal_checker'].update(xy_goal_tolerance=0.18)
     for key in ('local_costmap', 'global_costmap'):
         grid = params[key][key]['ros__parameters']
@@ -160,7 +161,8 @@ def parameters(spec, measured):
     monitor = params['collision_monitor']['ros__parameters']
     monitor['scan'].update(min_height=0.0, max_height=1.0)
     monitor['polygons'] = ['Stop', 'FootprintApproach']
-    monitor['Stop'] = dict(type='circle', radius=0.30, action_type='stop',
+    # Envelope + 0.46 m/s braking + one scan and one command period = 0.461 m.
+    monitor['Stop'] = dict(type='circle', radius=0.48, action_type='stop',
                            min_points=2, enabled=True, visualize=False)
     return params
 
@@ -186,7 +188,8 @@ def generate_files(requested, args, measured):
     write_world(folder, spec)
     write_map(folder, spec['walls'])
     (folder / 'nav2.yaml').write_text(yaml.safe_dump(parameters(spec, measured)))
-    for pkg in ('nav2_bringup', 'nav2_mppi_controller', 'nav2_minimal_tb3_sim',
+    for pkg in ('nav2_bringup', 'nav2_mppi_controller', 'nav2_collision_monitor',
+                'nav2_velocity_smoother', 'nav2_minimal_tb3_sim',
                 'robot_localization', 'ros_gz_bridge', 'gz_sim_vendor'):
         path = Path(get_package_share_directory(pkg)) / 'package.xml'
         spec.setdefault('versions', {})[pkg] = ET.parse(path).findtext('version')

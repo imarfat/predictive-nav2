@@ -1,0 +1,30 @@
+{
+  "development_seeds": [
+    42,
+    43
+  ],
+  "held_out_seeds": [
+    173,
+    289
+  ],
+  "config": {
+    "bridge.yaml": "d98778559c5cc21003e12b09d0762a71e9fd2e9832e0892b9ef432c299a25d7d",
+    "development.yaml": "32f57ed666c6350fc900ec2b99a12a369d7855c9e18c7616ec9779c69b3cd541",
+    "ekf.yaml": "b70dc1c6ba9b48cf03eec6ca49cb6c1191ff58e25a600fad2c567f35a55337de",
+    "held_out.yaml": "8f620479c864f209a327287ae0bc5f96e9f680d8d06994f8a133066766476489"
+  },
+  "nav2": {
+    "static": "64667e5d9b205406135b7b5594fa53867a4ee015efb6423455f32ac1be3abbb3",
+    "dynamic": "0d85ae94f7b1ad6fe4041c64ec9a8c825b3647b86d97ccc734dffe3272a73425"
+  },
+  "versions": {
+    "nav2_bringup": "1.3.14",
+    "nav2_mppi_controller": "1.3.14",
+    "nav2_minimal_tb3_sim": "1.0.1",
+    "robot_localization": "3.8.4",
+    "ros_gz_bridge": "1.0.25",
+    "gz_sim_vendor": "0.0.13",
+    "nav2_velocity_smoother": "1.3.14",
+    "nav2_collision_monitor": "1.3.14"
+  }
+}

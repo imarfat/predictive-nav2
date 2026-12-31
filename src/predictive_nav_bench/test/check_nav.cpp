@@ -1,4 +1,5 @@
 // Exercise installed Nav2 plugins on the surveyed grid, without Gazebo or live sensors.
+#include "stage1.hpp"
 #include <fstream>
 #include <iostream>
 #include <nav2_core/controller.hpp>
@@ -21,7 +22,8 @@ Pose pose(const nlohmann::json &p) {
   return result;
 }
 
-int check(const std::string &folder) {
+
+int check(const std::string &folder, const std::string &mode) {
   const auto spec = nlohmann::json::parse(std::ifstream(folder + "/trial.json"));
   nav_msgs::msg::OccupancyGrid grid;
   if (nav2_map_server::loadMapFromYaml(folder + "/floor.yaml", grid) !=
@@ -53,6 +55,13 @@ int check(const std::string &folder) {
   if (cost->getCost(6, 80) != nav2_costmap_2d::INSCRIBED_INFLATED_OBSTACLE)
     throw std::runtime_error("Missing inflation at west wall");
 
+  if (mode == "--brake") {
+    Chain chain(map->getRobotFootprint());
+    const auto result = bench::brake(chain);
+    std::cout << "BRAKE " << result << std::endl;
+    map->cleanup();
+    return 0;
+  }
   auto tf = map->getTfBuffer();
   auto planner = planners.createSharedInstance("nav2_navfn_planner::NavfnPlanner");
   planner->configure(node, "GridBased", tf, map);
@@ -72,6 +81,17 @@ int check(const std::string &folder) {
       "benchmark/controller_ms", 100, [&](const Sample &msg) { samples.push_back(msg.data); });
   rclcpp::executors::SingleThreadedExecutor executor;
   executor.add_node(node->get_node_base_interface());
+  if (mode == "--stage1") {
+    auto result = bench::exercise(spec, start, pose(spec["goal"]), grid, *map, *planner,
+                                  *controller, *checker, executor, samples);
+    std::cout << "STAGE1 " << result << std::endl;
+    controller->deactivate();
+    controller->cleanup();
+    planner->deactivate();
+    planner->cleanup();
+    map->cleanup();
+    return 0;
+  }
   // Ideal planar integration checks the plugin feedback loop in isolation.
   // This fixture has no sensors, moving obstacles, action server or physics.
   Pose current = start;
@@ -122,7 +142,7 @@ int check(const std::string &folder) {
 
 int main(int argc, char **argv) {
   rclcpp::init(argc, argv);
-  int result = check(argv[1]);
+  int result = check(argv[1], argc > 2 ? argv[2] : "");
   rclcpp::shutdown();
   return result;
 }

@@ -6,6 +6,8 @@
 #include <rclcpp/rclcpp.hpp>
 #include <rclcpp_action/rclcpp_action.hpp>
 #include <nav2_msgs/action/navigate_to_pose.hpp>
+#include <nav2_msgs/msg/collision_monitor_state.hpp>
+#include <geometry_msgs/msg/twist.hpp>
 #include <nav_msgs/msg/odometry.hpp>
 #include <nav_msgs/msg/occupancy_grid.hpp>
 #include <nav_msgs/msg/path.hpp>
@@ -87,10 +89,25 @@ class Trial : public rclcpp::Node {
     }
   }
   std::ofstream trace_{dir_ / "poses.jsonl"};
+  std::ofstream safety_{dir_ / "safety.jsonl"};
   rclcpp_action::ClientGoalHandle<Action>::SharedPtr handle_;
 
   void subscribe() {
     auto sensor = rclcpp::SensorDataQoS();
+    using Twist = geometry_msgs::msg::Twist;
+    using State = nav2_msgs::msg::CollisionMonitorState;
+    // Unstamped commands and state transitions use evaluator receipt time.
+    // This is a passive tap, never a publisher or a drive acknowledgement.
+    for (std::string topic : {"cmd_vel_nav", "cmd_vel_smoothed", "cmd_vel"})
+      subs_.push_back(create_subscription<Twist>(topic, 50, [this, topic](const Twist &v) {
+        if (running_)
+          safety_ << Json{now().seconds() - start_, topic, v.linear.x, v.angular.z}.dump() << '\n';
+      }));
+    subs_.push_back(create_subscription<State>("collision_monitor_state", 50, [this](const State &s) {
+      if (running_)
+        safety_ << Json{now().seconds() - start_, "state", s.action_type, s.polygon_name}.dump()
+                << '\n';
+    }));
     subs_.push_back(create_subscription<Scan>("scan", sensor, [this](const Scan &s) {
       if (s.header.frame_id == "base_scan" && s.ranges.size() >= 300 &&
           std::count_if(s.ranges.begin(), s.ranges.end(), [&](float v) {
@@ -98,6 +115,9 @@ class Trial : public rclcpp::Node {
           }) > 100) {
         scan_ = rclcpp::Time(s.header.stamp).seconds();
         if (!running_) initial_scan_ = s;
+        else
+          safety_ << Json{now().seconds() - start_, "scan", scan_ - start_, s.angle_min,
+                          s.angle_increment, s.range_min, s.range_max, s.ranges}.dump() << '\n';
       }
     }));
     subs_.push_back(create_subscription<Imu>("imu", sensor, [this](const Imu &s) {
@@ -116,6 +136,10 @@ class Trial : public rclcpp::Node {
             if (s.header.frame_id == "odom" && s.child_frame_id == "base_footprint" &&
                 std::isfinite(speed)) {
               (raw ? wheel_ : odom_) = rclcpp::Time(s.header.stamp).seconds();
+              if (running_)
+                safety_ << Json{now().seconds() - start_, raw ? "wheel" : "odom",
+                                (raw ? wheel_ : odom_) - start_, s.twist.twist.linear.x,
+                                s.twist.twist.angular.z}.dump() << '\n';
               auto &peak = raw ? wheel_peak_ : odom_peak_;
               peak = std::max(peak, speed);
             }
@@ -296,14 +320,16 @@ class Trial : public rclcpp::Node {
                        {"last_imu_s", imu_},
                        {"controller_ms", metrics_.calls}});
     trace_.close();
+    safety_.close();
     std::ofstream out(dir_ / "result.tmp");
     out << report.dump(2) << '\n';
     out.close();
     // Preserve the measurement even if teardown fails. A recording failure must
     // also pass through cancellation and lifecycle shutdown.
     std::error_code error;
-    if (out && trace_) std::filesystem::rename(dir_ / "result.tmp", dir_ / "result.json", error);
-    bool clean = out && trace_ && !error;
+    if (out && trace_ && safety_)
+      std::filesystem::rename(dir_ / "result.tmp", dir_ / "result.json", error);
+    bool clean = out && trace_ && safety_ && !error;
     if (!clean) {
       RCLCPP_ERROR(get_logger(), "Cannot finalize benchmark files in %s", dir_.c_str());
     } else {

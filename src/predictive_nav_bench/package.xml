@@ -40,6 +40,8 @@
   <test_depend>nav2_lifecycle_manager</test_depend>
   <test_depend>nav2_util</test_depend>
   <test_depend>nav2_controller</test_depend>
+  <test_depend>nav2_collision_monitor</test_depend>
+  <test_depend>nav2_velocity_smoother</test_depend>
   <test_depend>diagnostic_updater</test_depend>
   <test_depend>robot_localization</test_depend>
   <test_depend>robot_state_publisher</test_depend>

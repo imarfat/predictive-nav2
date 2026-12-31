@@ -1,8 +1,12 @@
 # Verification
 
-## Executed checks
+## Stage 1
 
-Environment reported Ubuntu 24.04.5, Ryzen 7 6800H, ROS 2 Jazzy, Nav2 MPPI 1.3.14, nav2_minimal_tb3_sim 1.0.1 and Gazebo Sim 8.15.0. The dependency check passed and a Release colcon build completed. The five test suites contain eight GoogleTest cases and twenty-four pytest cases. Colcon also counts the five suite entries.
+See [Stage 1](stage1.md) for the frozen configuration and new measurements. The Release build now runs eight GoogleTest and twenty-eight pytest cases. Colcon also counts five suite entries. The older checks below used the previous speed and stop radius.
+
+## Earlier checks
+
+Environment reported Ubuntu 24.04.5, Ryzen 7 6800H, ROS 2 Jazzy, Nav2 MPPI 1.3.14, nav2_minimal_tb3_sim 1.0.1 and Gazebo Sim 8.15.0. The dependency check passed and a Release colcon build completed.
 
 | Check | Observation |
 | --- | --- |
@@ -23,7 +27,7 @@ Representative plugin runs on the static floor plan follow. The second fixture u
 | Around shelving | 544 | 713 / 713 | 4.06 ms | 4.667, 2.834 |
 | Straight aisle | 366 | 422 / 422 | 4.16 ms | 4.421, −0.001 |
 
-The plugin timings exclude the rest of the 20 Hz control cycle. The workstation result is one static trial. A ten-trial development sweep with seeds 42 and 43 recorded three successes and seven envelope violations. Every trial had a teardown error. Treat these results as diagnostic. The revised lifecycle handling still requires a full workstation run. No physical robot validation is claimed.
+The plugin timings exclude the rest of the 20 Hz control cycle. The workstation result is one static trial. A ten-trial development sweep with seeds 42 and 43 recorded three successes and seven envelope violations. Every trial had a teardown error. Treat these results as diagnostic. The subsequent frozen Stage 1 workstation sweep completed all ten trials with clean shutdowns. No physical robot validation is claimed.
 
 ## Workstation checks
 

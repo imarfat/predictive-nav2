@@ -10,7 +10,7 @@
   <a href="#build-and-test"><img alt="Ubuntu 24.04" src="https://img.shields.io/badge/Ubuntu-24.04-E95420?logo=ubuntu&amp;logoColor=white"></a>
   <a href="#run"><img alt="Gazebo Harmonic" src="https://img.shields.io/badge/Gazebo-Harmonic-E59400"></a>
   <a href="#architecture"><img alt="Nav2 MPPI" src="https://img.shields.io/badge/Nav2-MPPI-087F8C"></a>
-  <a href="docs/verification.md"><img alt="Local tests: 32 passed" src="https://img.shields.io/badge/local%20tests-32%20passed-2EA44F"></a>
+  <a href="docs/verification.md"><img alt="Local tests: 36 passed" src="https://img.shields.io/badge/local%20tests-36%20passed-2EA44F"></a>
 </p>
 
 <p align="center">
@@ -23,7 +23,7 @@
 
 The `predictive_nav_bench` package pairs the TurtleBot3 Waffle with standard Nav2 MPPI in Gazebo. Run five seeded scenarios covering static obstacles, crossings, head-on encounters, multiple movers and obstacles emerging from behind shelves. Compare success and collision rates, clearance, completion time, path length, controller latency and recoveries.
 
-The current baseline uses standard Nav2 obstacle handling. Tracking, motion prediction and time-aware scoring are planned extensions.
+[Stage 1 results and reproduction commands](docs/stage1.md) cover the frozen standard MPPI configuration, braking tests and archived Gazebo incidents. The Gazebo workstation sweep produced 10 valid trials, 6 successes and 4 collisions. Both head-on and both multiple-mover trials ended in envelope overlap. Tracking and motion prediction remain future work.
 
 ## Build and test
 
