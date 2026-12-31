@@ -1,0 +1,59 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  jazzy:
+    name: ROS 2 Jazzy
+    runs-on: ubuntu-24.04
+    container: ros:jazzy-ros-base
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Install dependencies
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            python3-pytest python3-numpy python3-scipy python3-yaml
+          rosdep update --rosdistro jazzy
+          rosdep install --from-paths src --ignore-src --rosdistro jazzy -y
+
+      - name: Build workspace
+        id: build
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          MAKEFLAGS=-j2 colcon build --parallel-workers 2 \
+            --cmake-args -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+
+      - name: Run ROS tests
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          source install/setup.bash
+          colcon test --return-code-on-test-failure --event-handlers console_direct+
+
+      - name: Report ROS test results
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          colcon test-result --verbose
+
+      - name: Run Python tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          source install/setup.bash
+          python3 -m pytest -q tools/tracking tools/prediction
