@@ -1,0 +1,5 @@
+<library path="predictive_critic">
+  <class type="mppi::critics::PredictiveRiskCritic" base_class_type="mppi::critics::CriticFunction">
+    <description>Time-aligned expected obstacle proximity for planar robots.</description>
+  </class>
+</library>

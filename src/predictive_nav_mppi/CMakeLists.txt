@@ -1,0 +1,22 @@
+cmake_minimum_required(VERSION 3.16)
+project(predictive_nav_mppi)
+set(CMAKE_CXX_STANDARD 17)
+find_package(ament_cmake REQUIRED)
+set(deps nav2_mppi_controller nav2_costmap_2d pluginlib rclcpp rclcpp_lifecycle
+    tf2_ros tf2_geometry_msgs visualization_msgs std_msgs predictive_nav_msgs)
+foreach(dep IN LISTS deps)
+  find_package(${dep} REQUIRED)
+endforeach()
+add_library(predictive_critic SHARED src/critic.cpp)
+ament_target_dependencies(predictive_critic ${deps})
+pluginlib_export_plugin_description_file(nav2_mppi_controller critics.xml)
+install(TARGETS predictive_critic LIBRARY DESTINATION lib)
+if(BUILD_TESTING)
+  find_package(ament_cmake_gtest REQUIRED)
+  ament_add_gtest(test_risk test/test_risk.cpp TIMEOUT 60
+    ENV "ROS_DOMAIN_ID=86" "ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST"
+        "ROS_LOG_DIR=${CMAKE_CURRENT_BINARY_DIR}/ros_logs")
+  target_include_directories(test_risk PRIVATE src)
+  ament_target_dependencies(test_risk ${deps})
+endif()
+ament_package()
