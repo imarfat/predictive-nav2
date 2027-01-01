@@ -57,3 +57,4 @@ jobs:
           source /opt/ros/jazzy/setup.bash
           source install/setup.bash
           python3 -m pytest -q tools/tracking tools/prediction
+          python3 -m pytest -q tools/mppi

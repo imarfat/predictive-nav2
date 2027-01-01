@@ -30,6 +30,21 @@ inline double wallGap(Point p, const Json &box) {
 }
 
 inline Point velocity(const Json &m, double elapsed) {
+  // Optional benchmark segments: duration, initial vx/vy, final vx/vy.
+  if (m.contains("segments")) {
+    double t = elapsed - m.at("delay").get<double>();
+    if (t < 0) return {0, 0};
+    for (const auto &part : m.at("segments")) {
+      const double duration = part.at(0);
+      if (t < duration) {
+        const double u = t / duration;
+        return {(1 - u) * part.at(1).get<double>() + u * part.at(3).get<double>(),
+                (1 - u) * part.at(2).get<double>() + u * part.at(4).get<double>()};
+      }
+      t -= duration;
+    }
+    return {0, 0};
+  }
   const double dx = m["end_x"].get<double>() - m["x"].get<double>();
   const double dy = m["end_y"].get<double>() - m["y"].get<double>();
   const double scale = m["speed"].get<double>() / std::hypot(dx, dy);

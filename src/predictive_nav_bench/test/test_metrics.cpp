@@ -6,6 +6,16 @@ const Json spec = Json::parse(R"({
   "movers":[{"x":0,"y":1,"end_x":0,"end_y":-1,"radius":0.26,"speed":0.5,"delay":1.0}]
 })");
 
+TEST(Motion, DelayedRampPauseTurnAndStop) {
+  Json m = {{"delay", 1.0}, {"segments", {{2, 0, 0, 0, 1}, {1, 0, 0, 0, 0},
+                                          {3, -1, 0, -1, 0}}}};
+  EXPECT_DOUBLE_EQ(velocity(m, .5).y, 0);
+  EXPECT_DOUBLE_EQ(velocity(m, 2).y, .5);
+  EXPECT_DOUBLE_EQ(velocity(m, 3).y, 0);
+  EXPECT_DOUBLE_EQ(velocity(m, 4).x, -1);
+  EXPECT_DOUBLE_EQ(velocity(m, 7).x, 0);
+}
+
 TEST(Geometry, SignedDistanceToEdgesAndCorners) {
   Json box = {0, 0, 2, 2};
   EXPECT_NEAR(wallGap({0, 0}, box), -1.24, 1e-8);

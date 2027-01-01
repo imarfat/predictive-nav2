@@ -10,3 +10,6 @@ core.*
 
 # Local reports and archived measurements
 /local/
+
+# Local experiments and reserved evaluation inputs
+/tools/reliability/
