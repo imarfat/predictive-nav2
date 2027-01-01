@@ -1,20 +1,23 @@
 from pathlib import Path
+from runpy import run_path
 from time import time_ns
 
 from ament_index_python.packages import get_package_share_directory as share
 from launch import LaunchDescription
 from launch.actions import (
     ExecuteProcess,
-    IncludeLaunchDescription,
     SetEnvironmentVariable,
 )
-from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch_ros.actions import Node
 
 
 def generate_launch_description():
     run = f'forecast-{time_ns()}'
-    bench = Path(share('predictive_nav_bench')) / 'launch/baseline.launch.py'
+    # Use the same Nav2 configuration as the predictive Gazebo trials.
+    root = Path(__file__).resolve().parents[1]
+    fixture = run_path(str(root / 'tools/mppi/run.py'))['fixture']
+    bench = fixture('gaussian')
+    bench.ARGS.update(scenario='crossing', output=str(root / 'runs' / run))
     view = Path(share('predictive_nav_prediction')) / 'rviz/prediction.rviz'
     sim = [{'use_sim_time': True}]
 
@@ -52,15 +55,5 @@ def generate_launch_description():
             output='screen',
         ),
 
-        IncludeLaunchDescription(
-            PythonLaunchDescriptionSource(str(bench)),
-            launch_arguments={
-                'scenario': 'crossing',
-                'seed': '42',
-                'benchmark': 'true',
-                'headless': 'true',
-                'rviz': 'false',
-                'output': str(Path('runs', run).resolve()),
-            }.items(),
-        ),
+        bench.generate_launch_description(),
     ])
